@@ -1,5 +1,7 @@
 <?php
+
 namespace Saleh7\Zatca;
+
 use Saleh7\Zatca\Exceptions\CertificateBuilderException;
 use Saleh7\Zatca\Exceptions\ZatcaStorageException;
 
@@ -12,7 +14,8 @@ use Saleh7\Zatca\Exceptions\ZatcaStorageException;
  *
  * @see https://zatca.gov.sa/en/E-Invoicing/Introduction/Guidelines/Documents/Fatoora_Portal_User_Manual_English.pdf page 31 ..
  */
-class CertificateBuilder {
+class CertificateBuilder
+{
     /**
      * Certificate template OID values per environment.
      * Maps to OID 1.3.6.1.4.1.311.20.2 (Microsoft Certificate Template Name).
@@ -110,7 +113,8 @@ EOL;
      * Additional check for the 11th digit (index 10) == '1' triggers VAT group
      * OU validation (handled in validateParameters).
      */
-    public function setOrganizationIdentifier(string $identifier): self {
+    public function setOrganizationIdentifier(string $identifier): self
+    {
         $identifier = trim($identifier);
         if (!preg_match('/^3\d{13}3$/', $identifier)) {
             throw new CertificateBuilderException(
@@ -132,7 +136,8 @@ EOL;
      * @param string $model        The model of the unit (e.g. "POS", "A1")
      * @param string $serialNumber Unique device serial (UUID recommended, e.g. "ed22f1d8-e6a2-1118-9b58-d9a8f11e445f")
      */
-    public function setSerialNumber(string $solutionName, string $model, string $serialNumber): self {
+    public function setSerialNumber(string $solutionName, string $model, string $serialNumber): self
+    {
         $solutionName = trim($solutionName);
         $model        = trim($model);
         $serialNumber = trim($serialNumber);
@@ -159,7 +164,8 @@ EOL;
      *
      * SDK validates against special characters: [!@#$%&*_<]
      */
-    public function setCommonName(string $name): self {
+    public function setCommonName(string $name): self
+    {
         $name = trim($name);
         $this->validateFieldChars($name, 'CommonName');
         $this->commonName = $name;
@@ -171,7 +177,8 @@ EOL;
      *
      * SDK validation: length >= 2 and length <= 3.
      */
-    public function setCountryName(string $country): self {
+    public function setCountryName(string $country): self
+    {
         $country = trim($country);
         $len = strlen($country);
         if ($len < 2 || $len > 3) {
@@ -186,7 +193,8 @@ EOL;
      *
      * Supports Arabic and English text. SDK validates against special characters.
      */
-    public function setOrganizationName(string $name): self {
+    public function setOrganizationName(string $name): self
+    {
         $name = trim($name);
         $this->validateFieldChars($name, 'OrganizationName');
         $this->organizationName = $name;
@@ -199,7 +207,8 @@ EOL;
      * For VAT groups (org identifier 11th digit == '1'), this must be a 10-digit TIN.
      * SDK validates against special characters.
      */
-    public function setOrganizationalUnitName(string $name): self {
+    public function setOrganizationalUnitName(string $name): self
+    {
         $name = trim($name);
         $this->validateFieldChars($name, 'OrganizationUnitName');
         $this->organizationalUnitName = $name;
@@ -211,7 +220,8 @@ EOL;
      *
      * SDK validates against special characters.
      */
-    public function setAddress(string $address): self {
+    public function setAddress(string $address): self
+    {
         $address = trim($address);
         $this->validateFieldChars($address, 'Location');
         $this->address = $address;
@@ -227,12 +237,13 @@ EOL;
      *
      * @param string|int $type Invoice type bitmask (e.g. "1100", "1000", or int 1100)
      */
-    public function setInvoiceType(string|int $type): self {
+    public function setInvoiceType(string|int $type): self
+    {
         $typeStr = str_pad((string)$type, 4, '0', STR_PAD_LEFT);
         if (!preg_match('/^[0-1]{4}$/', $typeStr)) {
             throw new CertificateBuilderException(
                 'Invalid invoice type, please provide a valid invoice type (4 digits, each 0 or 1). '
-                . 'Example: "1100" for Standard+Simplified.'
+                    . 'Example: "1100" for Standard+Simplified.'
             );
         }
         $this->invoiceType = $typeStr;
@@ -244,7 +255,8 @@ EOL;
      *
      * @deprecated Use setEnvironment() for full three-tier control matching SDK behavior.
      */
-    public function setProduction(bool $production): self {
+    public function setProduction(bool $production): self
+    {
         $this->environment = $production ? self::ENV_PRODUCTION : self::ENV_SIMULATION;
         return $this;
     }
@@ -254,7 +266,8 @@ EOL;
      *
      * @param string $environment One of: ENV_PRODUCTION, ENV_NONPROD, ENV_SIMULATION
      */
-    public function setEnvironment(string $environment): self {
+    public function setEnvironment(string $environment): self
+    {
         if (!in_array($environment, [self::ENV_PRODUCTION, self::ENV_NONPROD, self::ENV_SIMULATION], true)) {
             throw new CertificateBuilderException(
                 "Invalid environment '$environment'. Use CertificateBuilder::ENV_PRODUCTION, ENV_NONPROD, or ENV_SIMULATION."
@@ -269,7 +282,8 @@ EOL;
      *
      * Supports Arabic and English text. SDK validates against special characters.
      */
-    public function setBusinessCategory(string $category): self {
+    public function setBusinessCategory(string $category): self
+    {
         $category = trim($category);
         $this->validateFieldChars($category, 'Industry');
         $this->businessCategory = $category;
@@ -279,7 +293,8 @@ EOL;
     /**
      * Generate CSR and private key.
      */
-    public function generate(): void {
+    public function generate(): void
+    {
         $this->validateParameters();
         $config = $this->createOpenSslConfig();
         try {
@@ -298,7 +313,8 @@ EOL;
      * @param string $privateKeyPath Path to save the private key (default: private.pem)
      * @throws CertificateBuilderException
      */
-    public function generateAndSave(string $csrPath = 'certificate.csr', string $privateKeyPath = 'private.pem'): void {
+    public function generateAndSave(string $csrPath = 'certificate.csr', string $privateKeyPath = 'private.pem'): void
+    {
         $this->generate();
 
         $csrContent = $this->getCsr();
@@ -315,7 +331,8 @@ EOL;
     /**
      * Get CSR as a string (PEM format).
      */
-    public function getCsr(): string {
+    public function getCsr(): string
+    {
         if (!$this->csr) {
             throw new CertificateBuilderException('CSR not generated. Call generate() first.');
         }
@@ -328,10 +345,33 @@ EOL;
     /**
      * Save private key to a file (PEM format).
      */
-    public function savePrivateKey(string $path): void {
+    public function savePrivateKey(string $path): void
+    {
         if (!openssl_pkey_export_to_file($this->privateKey, $path)) {
             throw new CertificateBuilderException('Private key export failed: ' . $this->getOpenSslErrors());
         }
+    }
+
+    /**
+     * Get private key as a PEM string without writing it to disk.
+     */
+    public function getPrivateKey(): string
+    {
+        if (!$this->privateKey) {
+            throw new CertificateBuilderException(
+                'Private key not generated. Call generate() first.'
+            );
+        }
+
+        $privateKeyPem = '';
+
+        if (!openssl_pkey_export($this->privateKey, $privateKeyPem)) {
+            throw new CertificateBuilderException(
+                'Private key export failed: ' . $this->getOpenSslErrors()
+            );
+        }
+
+        return $privateKeyPem;
     }
 
     /**
@@ -339,7 +379,8 @@ EOL;
      *
      * Mirrors SDK's validateCsrConfigInputFile logic including VAT group OU check.
      */
-    private function validateParameters(): void {
+    private function validateParameters(): void
+    {
         $requiredFields = [
             'commonName'               => 'common name',
             'serialNumber'             => 'serial number',
@@ -364,7 +405,8 @@ EOL;
 
         // SDK VAT group validation: if org identifier 11th digit (index 10) == '1',
         // then OU must be a 10-digit TIN number.
-        if (isset($this->organizationIdentifier[10])
+        if (
+            isset($this->organizationIdentifier[10])
             && $this->organizationIdentifier[10] === '1'
             && strlen($this->organizationalUnitName) !== 10
         ) {
@@ -382,11 +424,12 @@ EOL;
      * @param string $value     The field value to validate
      * @param string $fieldName The field name for error messages
      */
-    private function validateFieldChars(string $value, string $fieldName): void {
+    private function validateFieldChars(string $value, string $fieldName): void
+    {
         if (preg_match(self::FORBIDDEN_CHARS_REGEX, $value)) {
             throw new CertificateBuilderException(
                 "Invalid $fieldName, The $fieldName should only contain alphanumeric characters, "
-                . "and special characters ('!@#\$%&*_<=' including the symbol for 'ampersand' and 'less than') are not allowed."
+                    . "and special characters ('!@#\$%&*_<=' including the symbol for 'ampersand' and 'less than') are not allowed."
             );
         }
     }
@@ -396,7 +439,8 @@ EOL;
      *
      * @return array
      */
-    private function createOpenSslConfig(): array {
+    private function createOpenSslConfig(): array
+    {
         return [
             "digest_alg"       => "sha256",
             "private_key_bits" => 2048,
@@ -410,7 +454,8 @@ EOL;
     /**
      * Resolve the OID extension value based on environment.
      */
-    private function resolveOidValue(): string {
+    private function resolveOidValue(): string
+    {
         return match ($this->environment) {
             self::ENV_PRODUCTION => self::OID_PROD,
             self::ENV_NONPROD    => self::OID_NONPROD,
@@ -427,7 +472,8 @@ EOL;
      * @return string The path to the config file.
      * @throws CertificateBuilderException
      */
-    private function createConfigFile(): string {
+    private function createConfigFile(): string
+    {
         $dirSection = [
             'SN'                => $this->serialNumber,
             'UID'               => $this->organizationIdentifier,
@@ -465,7 +511,8 @@ EOL;
      * Values containing special characters (backslash, quotes, newlines) are
      * double-quoted and escaped to prevent config parsing issues.
      */
-    private function escapeConfigValue(string $value): string {
+    private function escapeConfigValue(string $value): string
+    {
         // If value contains characters that could break config parsing, wrap in quotes
         if (preg_match('/[\\\\"\n\r#;=]/', $value)) {
             return '"' . str_replace(['\\', '"'], ['\\\\', '\\"'], $value) . '"';
@@ -482,7 +529,8 @@ EOL;
      *
      * @param array $config OpenSSL configuration array.
      */
-    private function generateKeys(array $config): void {
+    private function generateKeys(array $config): void
+    {
         $this->privateKey = openssl_pkey_new($config);
         if ($this->privateKey === false) {
             throw new CertificateBuilderException('Key generation failed: ' . $this->getOpenSslErrors());
@@ -505,7 +553,8 @@ EOL;
     /**
      * Retrieve all OpenSSL error messages.
      */
-    private function getOpenSslErrors(): string {
+    private function getOpenSslErrors(): string
+    {
         $errors = [];
         while ($msg = openssl_error_string()) {
             $errors[] = $msg;
@@ -516,11 +565,11 @@ EOL;
     /**
      * Free private key resource if necessary.
      */
-    public function __destruct() {
+    public function __destruct()
+    {
         if ($this->privateKey && is_resource($this->privateKey)) {
             // In PHP 8.0+ this is a no-op; resource-based keys are legacy.
             openssl_pkey_free($this->privateKey);
         }
     }
 }
-

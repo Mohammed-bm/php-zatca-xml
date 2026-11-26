@@ -1,4 +1,5 @@
 <?php
+
 use PHPUnit\Framework\TestCase;
 use Saleh7\Zatca\CertificateBuilder;
 use Saleh7\Zatca\Exceptions\CertificateBuilderException;
@@ -59,7 +60,7 @@ final class CertificateBuilderTest extends TestCase
             ->setAddress('Riyadh 1234 Street')
             ->setInvoiceType('1100')
             ->setProduction(true);
-            // Missing setBusinessCategory
+        // Missing setBusinessCategory
 
         $builder->generate();
     }
@@ -86,6 +87,55 @@ final class CertificateBuilderTest extends TestCase
 
         $this->assertStringContainsString('BEGIN CERTIFICATE REQUEST', $csr);
         $this->assertNotEmpty($csr);
+    }
+
+    /**
+     * Test private key can be exported as a PEM string and matches the CSR.
+     */
+    public function testGetPrivateKeyReturnsMatchingPemKey(): void
+    {
+        $builder = (new CertificateBuilder())
+            ->setOrganizationIdentifier('399999999900003')
+            ->setSerialNumber('Saleh', '1n', 'SME00023')
+            ->setCommonName('Test Organization')
+            ->setOrganizationName('Test Company')
+            ->setOrganizationalUnitName('IT Department')
+            ->setAddress('Riyadh 1234 Street')
+            ->setInvoiceType('1100')
+            ->setEnvironment(CertificateBuilder::ENV_SIMULATION)
+            ->setBusinessCategory('Supply activities');
+
+        $builder->generate();
+
+        $privateKeyPem = $builder->getPrivateKey();
+        $csr = $builder->getCsr();
+
+        $this->assertStringContainsString(
+            '-----BEGIN PRIVATE KEY-----',
+            $privateKeyPem
+        );
+
+        $this->assertStringContainsString(
+            '-----END PRIVATE KEY-----',
+            $privateKeyPem
+        );
+
+        $privateKey = openssl_pkey_get_private($privateKeyPem);
+        $this->assertNotFalse($privateKey);
+
+        $csrResource = openssl_csr_get_public_key($csr);
+        $this->assertNotFalse($csrResource);
+
+        $privateKeyDetails = openssl_pkey_get_details($privateKey);
+        $csrKeyDetails = openssl_pkey_get_details($csrResource);
+
+        $this->assertNotFalse($privateKeyDetails);
+        $this->assertNotFalse($csrKeyDetails);
+
+        $this->assertSame(
+            $csrKeyDetails['key'],
+            $privateKeyDetails['key']
+        );
     }
 
     /**
@@ -286,15 +336,18 @@ final class CertificateBuilderTest extends TestCase
         $tmpFile = tempnam(sys_get_temp_dir(), 'csr_dn_');
         file_put_contents($tmpFile, $csr);
 
-        $output = shell_exec("openssl req -in $tmpFile -noout -subject 2>&1");
+        $output = shell_exec(
+            'openssl req -in ' . escapeshellarg($tmpFile)
+                . ' -noout -text 2>&1'
+        );
         unlink($tmpFile);
 
         // SDK order: C, OU, O, CN
         $this->assertNotNull($output);
-        $cPos  = strpos($output, 'C = ');
-        $ouPos = strpos($output, 'OU = ');
-        $oPos  = strpos($output, 'O = ');
-        $cnPos = strpos($output, 'CN = ');
+        $cPos  = strpos($output, 'C=SA');
+        $ouPos = strpos($output, 'OU=');
+        $oPos  = strpos($output, 'O=');
+        $cnPos = strpos($output, 'CN=');
 
         $this->assertNotFalse($cPos, 'C should be in subject');
         $this->assertNotFalse($ouPos, 'OU should be in subject');
@@ -310,14 +363,15 @@ final class CertificateBuilderTest extends TestCase
     /**
      * Test OID extension uses UTF8String encoding (tag 0x0C), not PrintableString.
      */
+
     public function testOidExtensionUsesUtf8String(): void
     {
         $builder = (new CertificateBuilder())
             ->setOrganizationIdentifier('399999999900003')
             ->setSerialNumber('TST', 'TST', 'serial-uuid')
             ->setCommonName('TST-886431145-399999999900003')
-            ->setOrganizationName('Test Company')
-            ->setOrganizationalUnitName('IT')
+            ->setOrganizationName('Test Company LTD')
+            ->setOrganizationalUnitName('Riyadh Branch')
             ->setAddress('RRRD2929')
             ->setInvoiceType('1100')
             ->setEnvironment(CertificateBuilder::ENV_SIMULATION)
@@ -328,23 +382,49 @@ final class CertificateBuilderTest extends TestCase
 
         $tmpCsr = tempnam(sys_get_temp_dir(), 'csr_oid_');
         $tmpDer = tempnam(sys_get_temp_dir(), 'der_oid_');
-        file_put_contents($tmpCsr, $csr);
 
-        // Convert to DER and parse the OID extension
-        shell_exec("openssl req -in $tmpCsr -outform DER -out $tmpDer 2>&1");
-        $derBytes = file_get_contents($tmpDer);
+        try {
+            file_put_contents($tmpCsr, $csr);
 
-        unlink($tmpCsr);
-        unlink($tmpDer);
+            $command = 'openssl req -in '
+                . escapeshellarg($tmpCsr)
+                . ' -outform DER -out '
+                . escapeshellarg($tmpDer)
+                . ' 2>&1';
 
-        // Search for the PREZATCA-Code-Signing string in DER
-        $searchStr = 'PREZATCA-Code-Signing';
-        $pos = strpos($derBytes, $searchStr);
-        $this->assertNotFalse($pos, 'PREZATCA-Code-Signing should be in CSR');
+            $output = shell_exec($command);
 
-        // The byte before the string length should be the tag
-        // UTF8String tag = 0x0C, PrintableString tag = 0x13
-        $tagByte = ord($derBytes[$pos - 2]);
-        $this->assertEquals(0x0C, $tagByte, 'OID value should be encoded as UTF8String (0x0C), not PrintableString (0x13)');
+            $this->assertFileExists($tmpDer);
+
+            $derBytes = file_get_contents($tmpDer);
+
+            $this->assertNotFalse($derBytes);
+            $this->assertNotSame('', $derBytes);
+
+            $searchStr = 'PREZATCA-Code-Signing';
+            $pos = strpos($derBytes, $searchStr);
+
+            $this->assertNotFalse(
+                $pos,
+                'PREZATCA-Code-Signing should be in CSR. OpenSSL: ' . $output
+            );
+
+            // DER UTF8String tag is immediately before the length byte.
+            $tagByte = ord($derBytes[$pos - 2]);
+
+            $this->assertEquals(
+                0x0C,
+                $tagByte,
+                'OID value should use UTF8String (0x0C), not PrintableString (0x13)'
+            );
+        } finally {
+            if (file_exists($tmpCsr)) {
+                unlink($tmpCsr);
+            }
+
+            if (file_exists($tmpDer)) {
+                unlink($tmpDer);
+            }
+        }
     }
 }
